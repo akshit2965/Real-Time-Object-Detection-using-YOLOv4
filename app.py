@@ -1,0 +1,94 @@
+"""Browser frames and uploads are processed without retaining uploaded images."""
+import io
+import math
+import os
+import warnings
+
+from flask import Flask, jsonify, render_template, request
+import cv2
+import numpy as np
+from PIL import Image, ImageOps, UnidentifiedImageError
+from werkzeug.exceptions import HTTPException
+
+from detector import Detector
+
+Image.MAX_IMAGE_PIXELS = 16_000_000
+
+
+def create_app(detector=None):
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
+    app.config["MAX_FORM_MEMORY_SIZE"] = 64 * 1024
+    app.config["MAX_FORM_PARTS"] = 10
+    # Fail at startup if the model is missing or invalid, before reporting health.
+    model = detector if detector is not None else Detector()
+
+    @app.get("/")
+    def index():
+        return render_template("index.html")
+
+    @app.get("/healthz")
+    def health():
+        return jsonify(status="ok", model="YOLOv4")
+
+    @app.post("/api/detect")
+    def detect():
+        upload = request.files.get("image")
+        if upload is None:
+            return jsonify(error="Choose an image or start your camera."), 400
+        try:
+            threshold = float(request.form.get("confidence", "0.5"))
+            if not math.isfinite(threshold) or not 0.1 <= threshold <= 0.95:
+                raise ValueError
+        except ValueError:
+            return jsonify(error="Confidence must be between 0.1 and 0.95."), 400
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                with Image.open(io.BytesIO(upload.read())) as source:
+                    if source.format not in {"JPEG", "PNG", "WEBP"}:
+                        return jsonify(error="Use a JPEG, PNG, or WebP image."), 415
+                    if source.width * source.height > Image.MAX_IMAGE_PIXELS:
+                        return jsonify(error="Image must be 16 megapixels or smaller."), 413
+                    picture = ImageOps.exif_transpose(source).convert("RGB")
+                    picture.thumbnail((1280, 1280))
+                    frame = cv2.cvtColor(np.asarray(picture), cv2.COLOR_RGB2BGR)
+        except (UnidentifiedImageError, OSError, ValueError):
+            return jsonify(error="This image could not be decoded. Try another image."), 400
+        except (Image.DecompressionBombError, Image.DecompressionBombWarning):
+            return jsonify(error="Image must be 16 megapixels or smaller."), 413
+        result = model.detect(frame, threshold)
+        if result is None:
+            response = jsonify(error="The detector is busy. Please try again shortly.")
+            response.headers["Retry-After"] = "1"
+            return response, 503
+        return jsonify(result)
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        message = "Image upload must be smaller than 8 MB." if error.code == 413 else error.description
+        return jsonify(error=message), error.code
+
+    @app.errorhandler(Exception)
+    def server_error(error):
+        app.logger.exception("Detection request failed")
+        return jsonify(error="Detection failed. Please try again."), 500
+
+    @app.after_request
+    def headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["Permissions-Policy"] = "camera=(self), microphone=()"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; "
+            "style-src 'self'; script-src 'self'; connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    return app
+
+
+if __name__ == "__main__":
+    create_app().run(host="127.0.0.1", port=int(os.environ.get("PORT", "8000")))

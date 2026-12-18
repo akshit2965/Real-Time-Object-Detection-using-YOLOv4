@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: yolov4-object-detection
+    runtime: docker
+    plan: standard
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: OPENCV_THREADS
+        value: "2"

@@ -1,0 +1,11 @@
+.git
+.venv
+.venv-desktop
+__pycache__
+**/__pycache__
+*.pyc
+.DS_Store
+.vscode
+yolov4.weights
+*.download
+tests

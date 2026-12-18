@@ -1,0 +1,35 @@
+"""Download the official weights atomically and verify their SHA-256."""
+import hashlib
+from pathlib import Path
+import urllib.request
+
+TARGET = Path(__file__).resolve().parents[1] / "yolov4.weights"
+URL = "https://github.com/AlexeyAB/darknet/releases/download/yolov4/yolov4.weights"
+SHA256 = "e8a4f6c62188738d86dc6898d82724ec0964d0eb9d2ae0f0a9d53d65d108d562"
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def main():
+    if TARGET.exists() and digest(TARGET) == SHA256:
+        print("YOLOv4 weights verified.")
+        return
+    temporary = TARGET.with_suffix(".weights.download")
+    try:
+        print("Downloading YOLOv4 weights (246 MiB)…", flush=True)
+        with urllib.request.urlopen(URL, timeout=120) as source, temporary.open("wb") as output:
+            while chunk := source.read(1024 * 1024):
+                output.write(chunk)
+        if digest(temporary) != SHA256:
+            raise RuntimeError("Weights checksum mismatch. Download was discarded.")
+        temporary.replace(TARGET)
+        print("YOLOv4 weights downloaded and verified.")
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    main()

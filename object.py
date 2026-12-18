@@ -1,5 +1,8 @@
 from pathlib import Path
+import argparse
+import platform
 import sys
+import time
 
 import cv2
 import numpy as np
@@ -22,6 +25,9 @@ def require_file(path: Path) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Real-time YOLOv4 detection")
+    parser.add_argument("--camera", type=int, default=0, help="Webcam index (default: 0)")
+    args = parser.parse_args()
     for path in (WEIGHTS_PATH, CONFIG_PATH, CLASSES_PATH):
         require_file(path)
 
@@ -36,18 +42,30 @@ def main() -> None:
     ]
     colors = np.random.default_rng(42).integers(0, 256, size=(len(classes), 3))
 
-    cap = cv2.VideoCapture(0)
+    backend = cv2.CAP_AVFOUNDATION if platform.system() == "Darwin" else cv2.CAP_ANY
+    cap = cv2.VideoCapture(args.camera, backend)
     if not cap.isOpened():
+        cap.release()
         raise ConnectionError(
-            f"Unable to open IP camera at {cap}. Check the camera address and network."
+            f"Unable to open webcam {args.camera}. Check camera permissions and index."
         )
 
     frame_id = 0
+    failed_reads = 0
     try:
         while True:
             ret, frame = cap.read()
-            if not ret:
-                raise RuntimeError("The camera stream ended or a frame could not be read.")
+            if not ret or frame is None or frame.size == 0:
+                failed_reads += 1
+                if failed_reads >= 30:
+                    raise RuntimeError(
+                        "Could not read webcam frames. On macOS, enable Camera access "
+                        "for your terminal or IDE in System Settings > Privacy & Security > Camera, "
+                        "then restart it. Close other camera apps or try --camera 1."
+                    )
+                time.sleep(0.1)
+                continue
+            failed_reads = 0
 
             frame_id += 1
             if frame_id % FRAME_SKIP:

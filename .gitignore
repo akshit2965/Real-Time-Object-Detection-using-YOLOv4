@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# macOS
+.DS_Store
+
+# VS Code
+.vscode/
+
+# Model Weights
+yolov4.weights
+# Local environments and temporary downloads
+.venv/
+.venv-desktop/
+*.download
+.env
+.pytest_cache/

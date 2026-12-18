@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore object detection with your camera or an image. Powered by YOLOv4.">
+  <title>Object Lens · YOLOv4</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+  <header><a class="brand" href="/" aria-label="Object Lens home"><span class="logo">◎</span> Object Lens</a><span class="model">YOLOv4 / 80 classes</span></header>
+  <main>
+    <div class="intro"><div><p class="eyebrow">COMPUTER VISION, IN YOUR BROWSER</p><h1>See what’s in the frame.</h1><p>Find everyday objects with your camera or an image.</p></div><span class="badge">Powered by YOLOv4</span></div>
+    <div class="workspace">
+      <section class="viewer" aria-label="Detection preview">
+        <div class="viewer-top"><span id="source-label">Preview</span><span id="state">Ready</span></div>
+        <div class="stage">
+          <div id="placeholder"><span class="viewfinder" aria-hidden="true">⌗</span><h2>A new way to look closer</h2><p>Start your camera or choose an image<br>to bring objects into focus.</p></div>
+          <canvas id="result" hidden aria-label="Image with detected object bounding boxes"></canvas>
+          <video id="camera" muted playsinline hidden></video>
+        </div>
+        <div class="viewer-bottom"><span>Frames are processed on the server and aren’t saved by this app.</span><span id="dimensions">—</span></div>
+      </section>
+      <aside>
+        <section class="panel"><p class="eyebrow">INPUT</p><h2>Choose your view</h2><button id="start" class="primary">Start camera</button><button id="stop" hidden>Stop camera</button><div class="divider">or</div><label class="upload" for="upload">Choose an image<input id="upload" type="file" accept="image/jpeg,image/png,image/webp"></label><p class="hint">JPG, PNG or WebP · up to 8 MB / 16 MP</p><label class="slider-label" for="confidence">Confidence threshold <output id="confidence-value" for="confidence">50%</output></label><input id="confidence" type="range" min="10" max="95" value="50" step="5"><p class="hint">Raise this to show more confident matches. Changes apply to the next detection.</p></section>
+        <section class="panel"><div class="results-heading"><h2>Detections</h2><span id="count">0</span></div><p id="timing" class="hint">Waiting for a frame</p><ul id="detections"><li class="empty">Detected objects will appear here.</li></ul></section>
+      </aside>
+    </div>
+    <p id="message" role="status" aria-live="polite">Ready when you are. Camera access requires your permission.</p>
+    <footer><span>Object Lens</span><span>Detection can miss or misidentify objects. Speed depends on the server.</span></footer>
+  </main>
+</body>
+</html>
