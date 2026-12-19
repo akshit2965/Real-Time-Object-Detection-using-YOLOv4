@@ -81,7 +81,7 @@ async function infer(blob, source, token) {
   body.append('confidence', Number($('confidence').value) / 100);
   const requestController = new AbortController();
   controller = requestController;
-  const timeout = setTimeout(() => requestController.abort(), 90000);
+  const timeout = setTimeout(() => requestController.abort(), 240000);
   try {
     const response = await fetch('/api/detect', {method: 'POST', body, signal: requestController.signal});
     // Hosting errors may return HTML or plain text instead of API JSON.
@@ -138,6 +138,7 @@ $('start').addEventListener('click', async () => {
     $('start').hidden = true;
     $('stop').hidden = false;
     $('state').textContent = 'Processing';
+    message('Starting detection… The first frame may take a few minutes while the model loads.');
     cameraLoop(token);
   } catch (error) {
     if (token !== generation) return;
@@ -168,7 +169,7 @@ $('upload').addEventListener('change', async (event) => {
     resetResults();
     $('source-label').textContent = file.name;
     $('state').textContent = 'Processing';
-    message('Looking for objects…');
+    message('Looking for objects… The first detection may take a few minutes while the model loads.');
     await infer(file, picture, token);
   } catch (error) {
     if (token === generation) message(error.message || 'This image could not be opened.', true);

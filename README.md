@@ -38,11 +38,11 @@ Import `akshit2965/Real-Time-Object-Detection-using-YOLOv4` on Vercel and select
 | Python version | 3.12 (from `.python-version`) |
 | Optional environment variable | `OPENCV_THREADS=1` |
 
-If you entered the earlier download-only build command in the dashboard, clear that override or replace it with `python scripts/build_vercel.py`. The new build script also copies the frontend assets to `public/static/` for the CDN. `pyproject.toml` selects `wsgi:app`, which exports the Flask app. Model files and templates are explicitly included in the function bundle. Do not set a custom start command or `PORT` on Vercel.
+If you entered the earlier download-only build command in the dashboard, clear that override or replace it with `python scripts/build_vercel.py`. The new build script also copies the frontend assets to `public/static/` for the CDN. `pyproject.toml` selects `wsgi:app`, which exports the Flask app. The model configuration and templates are included in the function bundle. The large weights file is excluded. Dependencies are explicitly declared in `pyproject.toml`, which Vercel prioritizes over `requirements.txt`. Do not set a custom start command or `PORT` on Vercel.
 
 After the build completes, open the assigned HTTPS URL on desktop and mobile. Check `/healthz`, upload an image, and test camera start/stop. No live Vercel deployment has been verified as part of this configuration change.
 
-The first build downloads approximately 246 MiB of verified weights. The deployed Python bundle must fit within Vercel's 500 MB limit, including dependencies. Uploads are capped at 4 MB with room for multipart overhead below Vercel's 4.5 MB request limit. Hobby usage is subject to its included quotas, and model startup can make the first request slower. Review build output and hosting limits before increasing traffic.
+The first detection on each new Vercel instance downloads approximately 246 MiB of weights from the official release, verifies the checksum, and caches them in temporary storage. Later detections on the same instance reuse the model. The page and health endpoint can load before the model is ready. Cold starts can take a few minutes and require access to the release download. The weights are excluded from the function bundle to leave room for Python dependencies. Uploads are capped at 4 MB with room for multipart overhead below Vercel's 4.5 MB request limit. Hobby usage is subject to its included quotas, and model startup can make the first request slower. Review build output and hosting limits before increasing traffic.
 
 References — [Vercel Flask deployment](https://vercel.com/docs/frameworks/backend/flask) and [function limits](https://vercel.com/docs/functions/limitations).
 
@@ -81,7 +81,7 @@ The automated tests cover valid uploads, invalid images, unsupported formats, ov
 
 ## API
 
-- `GET /healthz` returns 200 after the model has loaded.
+- `GET /healthz` returns application liveness and a `model_loaded` flag. Model readiness becomes true after a successful first detection.
 - `POST /api/detect` takes multipart `image` and optional `confidence` from 0.1 to 0.95. Returns image dimensions, detections with pixel boxes, and inference time. JPEG, PNG and WebP are supported. Uploads are limited to 4 MB (4,000,000 bytes) and 16 megapixels. Images are resized to fit 1280 × 1280 before inference.
 
 There is no user account system or persistent upload storage. Any visitor with the deployed URL can use the detector. For larger public deployments, add provider-level rate limiting and scale inference capacity based on measured traffic.

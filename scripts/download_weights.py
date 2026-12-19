@@ -1,6 +1,7 @@
 """Download the official weights atomically and verify their SHA-256."""
 import hashlib
 from pathlib import Path
+import tempfile
 import urllib.request
 
 TARGET = Path(__file__).resolve().parents[1] / "yolov4.weights"
@@ -13,11 +14,14 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def main():
-    if TARGET.exists() and digest(TARGET) == SHA256:
+def ensure_weights(target=TARGET):
+    target = Path(target)
+    if target.exists() and digest(target) == SHA256:
         print("YOLOv4 weights verified.")
-        return
-    temporary = TARGET.with_suffix(".weights.download")
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=target.parent, suffix=".download", delete=False) as temp:
+        temporary = Path(temp.name)
     try:
         print("Downloading YOLOv4 weights (246 MiB)…", flush=True)
         with urllib.request.urlopen(URL, timeout=120) as source, temporary.open("wb") as output:
@@ -25,10 +29,15 @@ def main():
                 output.write(chunk)
         if digest(temporary) != SHA256:
             raise RuntimeError("Weights checksum mismatch. Download was discarded.")
-        temporary.replace(TARGET)
+        temporary.replace(target)
         print("YOLOv4 weights downloaded and verified.")
+        return target
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def main():
+    ensure_weights()
 
 
 if __name__ == "__main__":

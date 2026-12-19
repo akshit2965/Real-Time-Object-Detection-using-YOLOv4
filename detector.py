@@ -3,9 +3,11 @@ from pathlib import Path
 import os
 import threading
 import time
+import tempfile
 
 import cv2
 import numpy as np
+from scripts.download_weights import ensure_weights
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -13,20 +15,34 @@ BASE_DIR = Path(__file__).resolve().parent
 class Detector:
     def __init__(self):
         cv2.setNumThreads(int(os.environ.get("OPENCV_THREADS", "2")))
-        self.net = cv2.dnn.readNetFromDarknet(
-            str(BASE_DIR / "yolov4.cfg"), str(BASE_DIR / "yolov4.weights")
-        )
-        self.net.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)
-        self.net.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
-        self.layers = self.net.getUnconnectedOutLayersNames()
+        self.net = None
+        self.layers = None
         self.classes = (BASE_DIR / "coco.names").read_text().splitlines()
         self.lock = threading.Lock()
+
+    @property
+    def ready(self):
+        return self.net is not None
+
+    def _load(self):
+        if self.net is not None:
+            return
+        # Vercel's application directory is read-only. Cache the model in /tmp.
+        weights = (Path(tempfile.gettempdir()) / "object-lens" / "yolov4.weights"
+                   if os.environ.get("VERCEL") == "1" else BASE_DIR / "yolov4.weights")
+        weights = ensure_weights(weights)
+        net = cv2.dnn.readNetFromDarknet(str(BASE_DIR / "yolov4.cfg"), str(weights))
+        net.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)
+        net.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
+        self.layers = net.getUnconnectedOutLayersNames()
+        self.net = net
 
     def detect(self, frame, threshold=0.5):
         # One network per process. OpenCV Net is mutable and must not run concurrently.
         if not self.lock.acquire(blocking=False):
             return None
         try:
+            self._load()
             started = time.perf_counter()
             height, width = frame.shape[:2]
             blob = cv2.dnn.blobFromImage(frame, 1 / 255, (416, 416), swapRB=True)

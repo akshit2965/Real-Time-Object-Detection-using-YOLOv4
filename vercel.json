@@ -4,9 +4,9 @@
   "buildCommand": "python scripts/build_vercel.py",
   "functions": {
     "wsgi.py": {
-      "maxDuration": 120,
-      "includeFiles": "{yolov4.weights,yolov4.cfg,coco.names,templates/**,static/**}",
-      "excludeFiles": "{tests/**,.venv/**,.venv-desktop/**,**/__pycache__/**,**/*.pyc}"
+      "maxDuration": 300,
+      "includeFiles": "{yolov4.cfg,coco.names,scripts/download_weights.py,templates/**,static/**}",
+      "excludeFiles": "{yolov4.weights,**/*.weights,**/*.download,tests/**,.venv/**,.venv-desktop/**,**/__pycache__/**,**/*.pyc}"
     }
   }
 }

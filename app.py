@@ -23,7 +23,7 @@ def create_app(detector=None):
     # Multipart decoding needs room for a 64 KiB chunk plus boundary metadata.
     app.config["MAX_FORM_MEMORY_SIZE"] = 128 * 1024
     app.config["MAX_FORM_PARTS"] = 10
-    # Fail at startup if the model is missing or invalid, before reporting health.
+    # Initialize the model on first detection so cold starts can serve the UI.
     model = detector if detector is not None else Detector()
 
     @app.get("/")
@@ -32,7 +32,7 @@ def create_app(detector=None):
 
     @app.get("/healthz")
     def health():
-        return jsonify(status="ok", model="YOLOv4")
+        return jsonify(status="ok", model="YOLOv4", model_loaded=getattr(model, "ready", False))
 
     @app.post("/api/detect")
     def detect():
