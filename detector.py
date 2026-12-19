@@ -13,8 +13,10 @@ BASE_DIR = Path(__file__).resolve().parent
 
 
 class Detector:
-    def __init__(self):
-        cv2.setNumThreads(int(os.environ.get("OPENCV_THREADS", "2")))
+    def __init__(self, *, tiny=False):
+        cv2.setNumThreads(int(os.environ.get("OPENCV_THREADS", "1" if os.environ.get("VERCEL") == "1" else "2")))
+        self.tiny = tiny
+        self.model_name = "yolov4-tiny" if tiny else "yolov4"
         self.net = None
         self.layers = None
         self.classes = (BASE_DIR / "coco.names").read_text().splitlines()
@@ -28,10 +30,11 @@ class Detector:
         if self.net is not None:
             return
         # Vercel's application directory is read-only. Cache the model in /tmp.
-        weights = (Path(tempfile.gettempdir()) / "object-lens" / "yolov4.weights"
-                   if os.environ.get("VERCEL") == "1" else BASE_DIR / "yolov4.weights")
-        weights = ensure_weights(weights)
-        net = cv2.dnn.readNetFromDarknet(str(BASE_DIR / "yolov4.cfg"), str(weights))
+        filename = f"{self.model_name}.weights"
+        weights = (Path(tempfile.gettempdir()) / "object-lens" / filename
+                   if os.environ.get("VERCEL") == "1" else BASE_DIR / filename)
+        weights = ensure_weights(weights, tiny=True) if self.tiny else ensure_weights(weights)
+        net = cv2.dnn.readNetFromDarknet(str(BASE_DIR / f"{self.model_name}.cfg"), str(weights))
         net.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)
         net.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
         self.layers = net.getUnconnectedOutLayersNames()
@@ -50,7 +53,9 @@ class Detector:
             outputs = self.net.forward(self.layers)
             groups = {}
             for output in outputs:
-                for row in output:
+                # Discard low-scoring rows in NumPy before Python post-processing.
+                candidates = output[np.max(output[:, 5:], axis=1) >= threshold]
+                for row in candidates:
                     class_id = int(np.argmax(row[5:]))
                     # OpenCV's Darknet output already includes objectness in class scores.
                     confidence = float(row[5 + class_id])
@@ -71,7 +76,7 @@ class Detector:
                                        "confidence": round(scores[index], 4),
                                        "box": boxes[index]})
             detections.sort(key=lambda item: item["confidence"], reverse=True)
-            return {"detections": detections, "width": width, "height": height,
+            return {"detections": detections, "width": width, "height": height, "model": self.model_name,
                     "inference_ms": round((time.perf_counter() - started) * 1000)}
         finally:
             self.lock.release()

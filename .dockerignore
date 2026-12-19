@@ -6,6 +6,6 @@ __pycache__
 *.pyc
 .DS_Store
 .vscode
-yolov4.weights
+*.weights
 *.download
 tests

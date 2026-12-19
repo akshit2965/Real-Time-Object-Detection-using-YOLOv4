@@ -12,6 +12,7 @@ __pycache__/
 
 # Model Weights
 yolov4.weights
+yolov4-tiny.weights
 # Local environments and temporary downloads
 .venv/
 .venv-desktop/

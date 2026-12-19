@@ -16,7 +16,7 @@ Image.MAX_IMAGE_PIXELS = 16_000_000
 MAX_IMAGE_BYTES = 4_000_000
 
 
-def create_app(detector=None):
+def create_app(detector=None, camera_detector=None):
     app = Flask(__name__)
     # Leave room for multipart metadata below Vercel's 4.5 MB request limit.
     app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_BYTES + 100_000
@@ -25,6 +25,7 @@ def create_app(detector=None):
     app.config["MAX_FORM_PARTS"] = 10
     # Initialize the model on first detection so cold starts can serve the UI.
     model = detector if detector is not None else Detector()
+    camera_model = camera_detector if camera_detector is not None else Detector(tiny=True)
 
     @app.get("/")
     def index():
@@ -32,10 +33,14 @@ def create_app(detector=None):
 
     @app.get("/healthz")
     def health():
-        return jsonify(status="ok", model="YOLOv4", model_loaded=getattr(model, "ready", False))
+        return jsonify(status="ok", model="YOLOv4", model_loaded=getattr(model, "ready", False),
+                       camera_model="YOLOv4-tiny", camera_model_loaded=getattr(camera_model, "ready", False))
 
     @app.post("/api/detect")
     def detect():
+        mode = request.form.get("mode", "image")
+        if mode not in {"image", "camera"}:
+            return jsonify(error="Mode must be image or camera."), 400
         upload = request.files.get("image")
         if upload is None:
             return jsonify(error="Choose an image or start your camera."), 400
@@ -57,13 +62,14 @@ def create_app(detector=None):
                     if source.width * source.height > Image.MAX_IMAGE_PIXELS:
                         return jsonify(error="Image must be 16 megapixels or smaller."), 413
                     picture = ImageOps.exif_transpose(source).convert("RGB")
-                    picture.thumbnail((1280, 1280))
+                    picture.thumbnail((640, 640) if mode == "camera" else (1280, 1280))
                     frame = cv2.cvtColor(np.asarray(picture), cv2.COLOR_RGB2BGR)
         except (UnidentifiedImageError, OSError, ValueError):
             return jsonify(error="This image could not be decoded. Try another image."), 400
         except (Image.DecompressionBombError, Image.DecompressionBombWarning):
             return jsonify(error="Image must be 16 megapixels or smaller."), 413
-        result = model.detect(frame, threshold)
+        selected_model = camera_model if mode == "camera" else model
+        result = selected_model.detect(frame, threshold)
         if result is None:
             response = jsonify(error="The detector is busy. Please try again shortly.")
             response.headers["Retry-After"] = "1"

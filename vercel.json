@@ -5,7 +5,7 @@
   "functions": {
     "wsgi.py": {
       "maxDuration": 300,
-      "includeFiles": "{yolov4.cfg,coco.names,scripts/download_weights.py,templates/**,static/**}",
+      "includeFiles": "{yolov4.cfg,yolov4-tiny.cfg,coco.names,scripts/download_weights.py,templates/**,static/**}",
       "excludeFiles": "{yolov4.weights,**/*.weights,**/*.download,tests/**,.venv/**,.venv-desktop/**,**/__pycache__/**,**/*.pyc}"
     }
   }

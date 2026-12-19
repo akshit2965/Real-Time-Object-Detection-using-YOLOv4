@@ -2,7 +2,15 @@
 
 A responsive Flask web app for webcam detection and image uploads. It includes start/stop controls, confidence filtering, bounding boxes, and detection results. The interface adapts to phone, tablet, and desktop screens. Phones request the rear camera when available.
 
-Browser camera frames are sent to the Python server for inference. Images are not retained by the application after processing. Detection speed depends on the server CPU and network. This is a small demo deployment with one inference running at a time, and busy requests receive a retry message.
+Browser camera frames are sent to the Python server for inference. Images are not retained by the application after processing. Detection speed depends on the server CPU and network. This is a small demo deployment with one inference per model running at a time, and busy requests receive a retry message.
+
+## Camera performance
+
+Camera mode uses [YOLOv4-tiny](https://github.com/AlexeyAB/darknet) at 416 × 416 network input for faster CPU inference. Image uploads retain the full YOLOv4 model. Tiny can miss small objects and is less accurate than the full model.
+
+The browser displays native video independently of detection, requesting up to 30 fps where supported. A transparent canvas overlays the latest boxes. Detection frames are capped at 640 pixels on the longest side and JPEG quality 0.7. Only one request is in flight; the next captures a fresh frame, with a maximum of four requests per second and exponential backoff on errors. Old boxes expire after 1.5 seconds without an update. Stopping or hiding the tab releases the camera and aborts the outstanding request.
+
+A local warm benchmark on the Darknet dog sample measured median inference of 98 ms for full YOLOv4 and 13 ms for YOLOv4-tiny over three measured runs each. These are local CPU measurements, not a guaranteed camera frame rate. Network latency and server load determine detection update speed; the displayed response timing includes the network request. Phone camera behavior still depends on the device/browser.
 
 ## Run locally
 
@@ -40,9 +48,9 @@ Import `akshit2965/Real-Time-Object-Detection-using-YOLOv4` on Vercel and select
 
 If you entered the earlier download-only build command in the dashboard, clear that override or replace it with `python scripts/build_vercel.py`. The new build script also copies the frontend assets to `public/static/` for the CDN. `pyproject.toml` selects `wsgi:app`, which exports the Flask app. The model configuration and templates are included in the function bundle. The large weights file is excluded. Dependencies are explicitly declared in `pyproject.toml`, which Vercel prioritizes over `requirements.txt`. Do not set a custom start command or `PORT` on Vercel.
 
-After the build completes, open the assigned HTTPS URL on desktop and mobile. Check `/healthz`, upload an image, and test camera start/stop. No live Vercel deployment has been verified as part of this configuration change.
+After the build completes, open the assigned HTTPS URL on desktop and mobile. Check `/healthz`, upload an image, and test camera start/stop. Public deployment: https://real-time-object-detection-pink.vercel.app. Image detection has been verified on the deployed service.
 
-The first detection on each new Vercel instance downloads approximately 246 MiB of weights from the official release, verifies the checksum, and caches them in temporary storage. Later detections on the same instance reuse the model. The page and health endpoint can load before the model is ready. Cold starts can take a few minutes and require access to the release download. The weights are excluded from the function bundle to leave room for Python dependencies. Uploads are capped at 4 MB with room for multipart overhead below Vercel's 4.5 MB request limit. Hobby usage is subject to its included quotas, and model startup can make the first request slower. Review build output and hosting limits before increasing traffic.
+The first camera detection on each new Vercel instance downloads approximately 23 MiB of YOLOv4-tiny weights. The first image upload downloads approximately 246 MiB of full YOLOv4 weights. Both downloads come from the official release, are checksum verified, and are cached in temporary storage. Later detections on the same instance reuse the model. The page and health endpoint can load before the model is ready. Cold starts can take a few minutes and require access to the release download. The weights are excluded from the function bundle to leave room for Python dependencies. Uploads are capped at 4 MB with room for multipart overhead below Vercel's 4.5 MB request limit. Hobby usage is subject to its included quotas, and model startup can make the first request slower. Review build output and hosting limits before increasing traffic.
 
 References — [Vercel Flask deployment](https://vercel.com/docs/frameworks/backend/flask) and [function limits](https://vercel.com/docs/functions/limitations).
 
@@ -75,6 +83,7 @@ Open http://localhost:8000. For public access, put the container behind your hos
 python -m unittest discover -s tests -v
 python -m pip check
 node --check static/app.js
+node --test tests/camera-loop.test.cjs
 ```
 
 The automated tests cover valid uploads, invalid images, unsupported formats, oversized inputs, confidence validation, resizing, busy responses, health checks, and safe errors. Browser checks used the actual YOLOv4 weights and the [Darknet dog sample](https://github.com/pjreddie/darknet/blob/master/data/dog.jpg), with desktop and narrow mobile viewports. Real phone camera behavior and a hosted Linux container still need checking on the target device and hosting service. Docker was unavailable in the development environment.
@@ -82,7 +91,7 @@ The automated tests cover valid uploads, invalid images, unsupported formats, ov
 ## API
 
 - `GET /healthz` returns application liveness and a `model_loaded` flag. Model readiness becomes true after a successful first detection.
-- `POST /api/detect` takes multipart `image` and optional `confidence` from 0.1 to 0.95. Returns image dimensions, detections with pixel boxes, and inference time. JPEG, PNG and WebP are supported. Uploads are limited to 4 MB (4,000,000 bytes) and 16 megapixels. Images are resized to fit 1280 × 1280 before inference.
+- `POST /api/detect` takes multipart `image`, optional `mode` (`image` by default, or `camera` for YOLOv4-tiny), and optional `confidence` from 0.1 to 0.95. Returns image dimensions, detections with pixel boxes, and inference time. JPEG, PNG and WebP are supported. Uploads are limited to 4 MB (4,000,000 bytes) and 16 megapixels. Images are resized to fit 1280 × 1280 before inference, or 640 × 640 in camera mode.
 
 There is no user account system or persistent upload storage. Any visitor with the deployed URL can use the detector. For larger public deployments, add provider-level rate limiting and scale inference capacity based on measured traffic.
 
