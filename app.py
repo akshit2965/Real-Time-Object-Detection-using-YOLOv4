@@ -13,12 +13,15 @@ from werkzeug.exceptions import HTTPException
 from detector import Detector
 
 Image.MAX_IMAGE_PIXELS = 16_000_000
+MAX_IMAGE_BYTES = 4_000_000
 
 
 def create_app(detector=None):
     app = Flask(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
-    app.config["MAX_FORM_MEMORY_SIZE"] = 64 * 1024
+    # Leave room for multipart metadata below Vercel's 4.5 MB request limit.
+    app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_BYTES + 100_000
+    # Multipart decoding needs room for a 64 KiB chunk plus boundary metadata.
+    app.config["MAX_FORM_MEMORY_SIZE"] = 128 * 1024
     app.config["MAX_FORM_PARTS"] = 10
     # Fail at startup if the model is missing or invalid, before reporting health.
     model = detector if detector is not None else Detector()
@@ -36,6 +39,9 @@ def create_app(detector=None):
         upload = request.files.get("image")
         if upload is None:
             return jsonify(error="Choose an image or start your camera."), 400
+        image_bytes = upload.read(MAX_IMAGE_BYTES + 1)
+        if len(image_bytes) > MAX_IMAGE_BYTES:
+            return jsonify(error="Image upload must be 4 MB or smaller."), 413
         try:
             threshold = float(request.form.get("confidence", "0.5"))
             if not math.isfinite(threshold) or not 0.1 <= threshold <= 0.95:
@@ -45,7 +51,7 @@ def create_app(detector=None):
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
-                with Image.open(io.BytesIO(upload.read())) as source:
+                with Image.open(io.BytesIO(image_bytes)) as source:
                     if source.format not in {"JPEG", "PNG", "WEBP"}:
                         return jsonify(error="Use a JPEG, PNG, or WebP image."), 415
                     if source.width * source.height > Image.MAX_IMAGE_PIXELS:
@@ -66,7 +72,7 @@ def create_app(detector=None):
 
     @app.errorhandler(HTTPException)
     def http_error(error):
-        message = "Image upload must be smaller than 8 MB." if error.code == 413 else error.description
+        message = "Image upload must be 4 MB or smaller." if error.code == 413 else error.description
         return jsonify(error=message), error.code
 
     @app.errorhandler(Exception)

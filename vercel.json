@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "flask",
+  "buildCommand": "python scripts/build_vercel.py",
+  "functions": {
+    "wsgi.py": {
+      "maxDuration": 120,
+      "includeFiles": "{yolov4.weights,yolov4.cfg,coco.names,templates/**,static/**}",
+      "excludeFiles": "{tests/**,.venv/**,.venv-desktop/**,**/__pycache__/**,**/*.pyc}"
+    }
+  }
+}

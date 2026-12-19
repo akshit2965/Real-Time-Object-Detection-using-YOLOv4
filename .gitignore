@@ -18,3 +18,5 @@ yolov4.weights
 *.download
 .env
 .pytest_cache/
+.vercel/
+public/static/

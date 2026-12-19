@@ -84,7 +84,9 @@ async function infer(blob, source, token) {
   const timeout = setTimeout(() => requestController.abort(), 90000);
   try {
     const response = await fetch('/api/detect', {method: 'POST', body, signal: requestController.signal});
-    const data = await response.json();
+    // Hosting errors may return HTML or plain text instead of API JSON.
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 413) throw new Error('Choose an image of 4 MB or smaller.');
     if (!response.ok) throw new Error(data.error || `Detection failed (${response.status}).`);
     if (token !== generation) return;
     draw(source, data);
@@ -155,7 +157,7 @@ $('upload').addEventListener('change', async (event) => {
   if (!file) return;
   stopCamera(false);
   const token = generation;
-  if (file.size > 8 * 1024 * 1024) { message('Choose an image smaller than 8 MB.', true); return; }
+  if (file.size > 4_000_000) { message('Choose an image of 4 MB or smaller.', true); return; }
   const url = URL.createObjectURL(file);
   const picture = new Image();
   try {

@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from PIL import Image
-from app import create_app
+from app import MAX_IMAGE_BYTES, create_app
 
 
 def image_file(format="JPEG", size=(80, 60)):
@@ -27,6 +27,8 @@ class AppTests(unittest.TestCase):
     def post(self, image=None, **fields):
         response = self.client.post('/api/detect', data={"image": (image or image_file(), 'test.jpg'), **fields})
         self.addCleanup(response.close)
+        self.addCleanup(response.request.close)
+        self.addCleanup(response.request.environ['wsgi.input'].close)
         return response
 
     def test_page_health_and_security_headers(self):
@@ -51,9 +53,22 @@ class AppTests(unittest.TestCase):
             self.assertEqual(self.post(confidence=threshold).status_code, 400)
 
     def test_upload_limits(self):
-        self.assertEqual(self.post(io.BytesIO(b'x' * (8 * 1024 * 1024))).status_code, 413)
+        self.assertEqual(self.post(io.BytesIO(b'x' * 4_500_000)).status_code, 413)
         with patch('app.Image.MAX_IMAGE_PIXELS', 100):
             self.assertEqual(self.post().status_code, 413)
+
+    def test_file_limit_leaves_room_for_multipart(self):
+        jpeg = image_file().getvalue()
+        at_limit = jpeg + b'\0' * (MAX_IMAGE_BYTES - len(jpeg))
+        self.assertEqual(self.post(io.BytesIO(at_limit)).status_code, 200)
+        response = self.post(io.BytesIO(at_limit + b'\0'))
+        self.assertEqual(response.status_code, 413)
+        self.assertIn('4 MB', response.json['error'])
+
+    def test_image_spanning_multiple_multipart_chunks(self):
+        jpeg = image_file().getvalue()
+        response = self.post(io.BytesIO(jpeg + b'\0' * 160_000))
+        self.assertEqual(response.status_code, 200)
 
     def test_resize(self):
         response = self.post(image_file(size=(2000, 1000)))

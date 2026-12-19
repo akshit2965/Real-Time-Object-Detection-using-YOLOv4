@@ -22,6 +22,30 @@ For the production server on macOS or Linux, use `python serve.py`. This launche
 
 If port 8000 is already in use, run `PORT=8001 python app.py` on macOS/Linux and open http://localhost:8001.
 
+## Deploy to Vercel
+
+Import `akshit2965/Real-Time-Object-Detection-using-YOLOv4` on Vercel and select your Hobby account for a personal demo. Use the following settings. The repository supplies the build command and entry point automatically.
+
+| Setting | Value |
+| --- | --- |
+| Project name | `yolov4-object-detection` |
+| Branch | `main` |
+| Root directory | `./` |
+| Application preset | Flask |
+| Build command | `python scripts/build_vercel.py` (from `vercel.json`) |
+| Install command | Automatic, leave override off |
+| Output directory | Unset, leave override off |
+| Python version | 3.12 (from `.python-version`) |
+| Optional environment variable | `OPENCV_THREADS=1` |
+
+If you entered the earlier download-only build command in the dashboard, clear that override or replace it with `python scripts/build_vercel.py`. The new build script also copies the frontend assets to `public/static/` for the CDN. `pyproject.toml` selects `wsgi:app`, which exports the Flask app. Model files and templates are explicitly included in the function bundle. Do not set a custom start command or `PORT` on Vercel.
+
+After the build completes, open the assigned HTTPS URL on desktop and mobile. Check `/healthz`, upload an image, and test camera start/stop. No live Vercel deployment has been verified as part of this configuration change.
+
+The first build downloads approximately 246 MiB of verified weights. The deployed Python bundle must fit within Vercel's 500 MB limit, including dependencies. Uploads are capped at 4 MB with room for multipart overhead below Vercel's 4.5 MB request limit. Hobby usage is subject to its included quotas, and model startup can make the first request slower. Review build output and hosting limits before increasing traffic.
+
+References — [Vercel Flask deployment](https://vercel.com/docs/frameworks/backend/flask) and [function limits](https://vercel.com/docs/functions/limitations).
+
 ## Deploy to Render
 
 The included `render.yaml` provisions a Docker web service. It selects the **paid Standard plan** to give the full YOLOv4 model more memory than a small free instance. Review the current cost in Render before creating the service. No hosting service has been created by preparing these files.
@@ -58,7 +82,7 @@ The automated tests cover valid uploads, invalid images, unsupported formats, ov
 ## API
 
 - `GET /healthz` returns 200 after the model has loaded.
-- `POST /api/detect` takes multipart `image` and optional `confidence` from 0.1 to 0.95. Returns image dimensions, detections with pixel boxes, and inference time. JPEG, PNG and WebP are supported. Uploads are limited to 8 MB and 16 megapixels. Images are resized to fit 1280 × 1280 before inference.
+- `POST /api/detect` takes multipart `image` and optional `confidence` from 0.1 to 0.95. Returns image dimensions, detections with pixel boxes, and inference time. JPEG, PNG and WebP are supported. Uploads are limited to 4 MB (4,000,000 bytes) and 16 megapixels. Images are resized to fit 1280 × 1280 before inference.
 
 There is no user account system or persistent upload storage. Any visitor with the deployed URL can use the detector. For larger public deployments, add provider-level rate limiting and scale inference capacity based on measured traffic.
 
